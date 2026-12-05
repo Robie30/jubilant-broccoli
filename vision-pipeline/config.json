@@ -1,0 +1,23 @@
+{
+  "backend": {
+    "type": "rapidocr",
+    "endpoint": "http://127.0.0.1:11434",
+    "model": "qwen2.5vl:3b",
+    "temperature": 0.1,
+    "num_ctx": 8192,
+    "timeout_seconds": 180
+  },
+  "input": {
+    "dir": "input",
+    "extensions": [".jpg", ".jpeg", ".png", ".bmp", ".webp"],
+    "max_side": 1600
+  },
+  "output": {
+    "dir": "output",
+    "excel_name": "视觉分析台账.xlsx"
+  },
+  "runtime": {
+    "min_confidence": 0.6,
+    "retry": 1
+  }
+}
