@@ -76,31 +76,33 @@ git config --global core.quotepath false
 - `C:\D\GitHub\个人仓库` 的远程地址已从 HTTPS 改为 SSH：
   `https://github.com/Robie30/-.git` → `git@github.com:Robie30/-.git`
 
-## 四、待办：新仓库首次推送
+## 四、远程仓库
 
-`C:\D\Deepseek\02电脑环境及工具` 的 origin 指向 `git@github.com:Robie30/fictional-carnival.git`，
-但该仓库在 GitHub 上**还不存在**——网页上点 Create 会提示 `Couldn't check availability`，
-因为新建仓库需要调用 HTTPS API，而它被封锁。
+- 工作区仓库的远程：`git@github.com:Robie30/jubilant-broccoli.git`
+- 首次推送**已完成**：`main -> main`，并已设置上游跟踪（`main...origin/main`）
 
-三种解法，任选其一：
+日常使用：
 
-1. **用手机流量**打开 `https://github.com/new` 建一个**空仓库**（名字 `fictional-carnival`，
-   ​不要勾 README/.gitignore/license），然后执行：
-   ```bash
-   cd C:\D\Deepseek\02电脑环境及工具
-   git push -u origin main
-   ```
-2. **推到已有仓库的新分支**（不需要任何网页操作）：
-   ```bash
-   cd C:\D\Deepseek\02电脑环境及工具
-   git remote add alt git@github.com:Robie30/-.git
-   git push alt main:dsh-workspace
-   ```
-3. **开代理/VPN 后**再建仓，并把代理配给 git：
-   ```bash
-   git config --global http.proxy http://127.0.0.1:端口
-   ```
-   （有代理后还可安装 `gh`，获得 PR/Issue 等 API 能力）
+```bash
+cd C:\D\Deepseek\02电脑环境及工具
+git add -A
+git commit -m "说明"
+git push
+```
+
+### 注意：新建仓库仍需借助可访问网页的设备
+
+本机 HTTPS 被阻断，在 GitHub 网页上点 Create 会提示 `Couldn't check availability`
+（该检查要调用 HTTPS 接口）。因此**在 GitHub 上新建仓库**这一步需要在手机流量或其他网络下完成，
+建好后在本机用 SSH 推送即可，不受封锁影响。
+
+如果临时有代理，也可以：
+
+```bash
+git config --global http.proxy http://127.0.0.1:端口
+```
+
+（有代理后还可 `winget install GitHub.cli`，获得 PR/Issue 等 API 能力）
 
 ## 五、常见问题
 
