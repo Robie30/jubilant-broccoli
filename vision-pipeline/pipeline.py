@@ -128,13 +128,38 @@ def analyze_image(cfg: dict, path: Path) -> dict:
 
 def analyze_with_backend(cfg: dict, path: Path) -> dict:
     """按 config.backend.type 分派到对应后端。"""
-    btype = cfg["backend"].get("type", "ollama")
+    btype = cfg["backend"].get("type", "auto")
+    model_dir = ROOT / cfg["backend"].get("local_dir", "models/Qwen2.5-VL-3B-Instruct")
+
     if btype == "rapidocr":
         import ocr_backend
 
         return ocr_backend.analyze(path)
     if btype == "ollama":
         return analyze_image(cfg, path)
+    if btype == "local":
+        import vlm_backend
+
+        return vlm_backend.analyze(path, model_dir)
+    if btype == "auto":
+        # 先 OCR：文字够多就用 OCR（数字准确、2 秒出结果）；
+        # 文字太少说明是实景照片，交给 VLM 做场景理解。
+        import ocr_backend
+
+        res = ocr_backend.analyze(path)
+        lines = res.pop("_lines", 0)
+        if lines >= 3 and res["type"] != "工程现场照片":
+            return res
+
+        import vlm_backend
+
+        try:
+            vlm = vlm_backend.analyze(path, model_dir)
+            vlm["notes"] = (vlm["notes"] + "；OCR 文字不足，改用 VLM").lstrip("；")
+            return vlm
+        except Exception as exc:  # noqa: BLE001
+            res["notes"] = f"{res['notes']}；VLM 失败({type(exc).__name__})"
+            return res
     raise ValueError(f"未知后端类型: {btype}")
 
 
@@ -236,7 +261,7 @@ def main() -> int:
     parser.add_argument("--input", default=None)
     parser.add_argument("--output", default=None)
     parser.add_argument("--mock", action="store_true")
-    parser.add_argument("--backend", choices=["ollama", "rapidocr"], default=None,
+    parser.add_argument("--backend", choices=["auto", "ollama", "rapidocr", "local"], default=None,
                         help="覆盖 config.json 的 backend.type")
     parser.add_argument("--limit", type=int, default=0)
     args = parser.parse_args()

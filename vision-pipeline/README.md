@@ -4,22 +4,43 @@
 
 针对场景：工程/现场照片、票据单据、报告截图、目标检测计数。
 
-## 两种后端
+## 后端与自动分流
 
-| 后端 | 适用 | 速度 | 状态 |
+默认 `backend.type = "auto"`，按图片内容自动选路：
+
+```
+图片 → OCR 试试能不能读够文字（≥3 行）
+        ├─ 能  → 用 OCR 结果：数字准确、约 2 秒/张
+        └─ 不能 → 交给 VLM 做场景理解：约 9-28 秒/张
+```
+
+这样设计的原因：**OCR 读数字比大模型准，大模型看不懂的场景图 OCR 也没辙**，互补。
+
+| 后端 | 速度 | 显存 | 适用 |
 |---|---|---|---|
-| `rapidocr` | 票据单据、报告截图（文字密集型） | 约 2 秒/张，CPU 即可 | ✅ **现在就能用** |
-| `ollama` | 工程现场照片、目标检测（需要视觉理解） | 约 3-5 秒/张（需 GPU） | ⏳ 等 Qwen2.5-VL 模型下载完成 |
+| `rapidocr` | 约 2 秒/张 | 无（CPU） | 票据、报表、截图 |
+| `local`（Qwen2.5-VL-3B 4-bit） | 约 9 秒/张 | 2.4 GB | 现场照片、目标计数 |
+| `ollama` | 未启用 | — | 备用 |
 
-切换方式：改 `config.json` 的 `backend.type`，或命令行加 `--backend rapidocr` / `--backend ollama`。
+手动指定：`--backend rapidocr` / `--backend local`。
+
+**实测对比**（同一张增值税发票）：
+
+| 方式 | 金额 | 编号 | 开票方 | 耗时 |
+|---|---|---|---|---|
+| OCR | 9,763.20 ✅ | 12345678 ✅ | 销售方 ✅ | 2s |
+| VLM 4-bit | ￥9,763.20 ✅ | No.12345678 ✅ | 取成购买方 ❌ | 9s |
+
+所以数字类的活交给 OCR，VLM 只负责它擅长的画面理解。
 
 ## 运行环境
 
 | 项目 | 说明 |
 |---|---|
-| Python | 3.13（已装 numpy / Pillow / requests / openpyxl / rapidocr-onnxruntime / opencv） |
-| OCR 后端 | RapidOCR（ONNX，模型随包自带，**完全离线**） |
-| VLM 后端 | 本地 Qwen2.5-VL-3B（ModelScope 下载中） |
+| Python | 3.13 |
+| GPU | RTX A1000 6GB，torch 2.14.1+cu126 |
+| OCR | RapidOCR（ONNX，模型随包自带，离线可用） |
+| VLM | Qwen2.5-VL-3B-Instruct，4-bit 量化，模型在 `models/` |
 | 网络 | 推理全程本地，**不联网**也能跑 |
 
 ## 快速开始
@@ -27,20 +48,10 @@
 ```powershell
 cd C:\D\Deepseek\02电脑环境及工具\vision-pipeline
 
-# 1. 把图片放进 input\ 目录
-# 2. 先确认流程没坏（不调模型，秒出假数据台账）
-python pipeline.py --mock
-
-# 3. 真跑（当前用 OCR 后端，立即可用）
-python pipeline.py --backend rapidocr
-
-# 模型下载完成后，切换到 VLM 后端（四类全覆盖）
-python pipeline.py --backend ollama
-
-# 只试前 5 张
-python pipeline.py --limit 5
-
-# 换目录
+# 把图片放进 input\ 目录，然后：
+python pipeline.py             # 自动分流，推荐
+python pipeline.py --mock      # 不调模型，秒出假数据（检查流程是否正常）
+python pipeline.py --limit 5   # 只处理前 5 张
 python pipeline.py --input D:\照片\12月 --output D:\成果
 ```
 
