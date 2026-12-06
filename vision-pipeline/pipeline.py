@@ -142,23 +142,32 @@ def analyze_with_backend(cfg: dict, path: Path) -> dict:
 
         return vlm_backend.analyze(path, model_dir)
     if btype == "auto":
-        # 先 OCR：文字够多就用 OCR（数字准确、2 秒出结果）；
-        # 文字太少说明是实景照片，交给 VLM 做场景理解。
+        # 分流规则：
+        #   票据       → OCR 直接抽字段（数字准确，2 秒）
+        #   文字够多   → OCR 读全文 + 模型只做结构化（不靠模型认字，最准）
+        #   几乎没有字 → 模型看图做场景理解
         import ocr_backend
 
         res = ocr_backend.analyze(path)
         lines = res.pop("_lines", 0)
-        if lines >= 3 and res["type"] != "工程现场照片":
+        text = res.pop("_text", "")
+
+        if res["type"] == "票据单据" and lines >= 5:
+            res["notes"] = (res["notes"] + "；OCR 抽取").lstrip("；")
             return res
 
         import vlm_backend
 
         try:
+            if lines >= 5:
+                vlm = vlm_backend.structure_text(text, model_dir, image_path=path)
+                vlm["notes"] = (vlm["notes"] + f"；OCR 全文结构化({lines} 行)").lstrip("；")
+                return vlm
             vlm = vlm_backend.analyze(path, model_dir)
-            vlm["notes"] = (vlm["notes"] + "；OCR 文字不足，改用 VLM").lstrip("；")
+            vlm["notes"] = (vlm["notes"] + "；文字不足，模型读图").lstrip("；")
             return vlm
         except Exception as exc:  # noqa: BLE001
-            res["notes"] = f"{res['notes']}；VLM 失败({type(exc).__name__})"
+            res["notes"] = f"{res['notes']}；模型失败({type(exc).__name__})"
             return res
     raise ValueError(f"未知后端类型: {btype}")
 
@@ -174,8 +183,17 @@ def mock_result(path: Path, index: int) -> dict:
     return {"type": rtype, "fields": samples[rtype], "confidence": 0.82, "notes": "mock 数据"}
 
 
+def _fmt(v) -> str:
+    """把任意字段值渲染成可读字符串（兼容 dict / list）。"""
+    if isinstance(v, dict):
+        return "；".join(f"{k}: {_fmt(val)}" for k, val in v.items())
+    if isinstance(v, list):
+        return "；".join(_fmt(x) for x in v)
+    return str(v)
+
+
 def flatten(rec: dict) -> str:
-    parts = [f"{k}:{v}" for k, v in rec["fields"].items() if v not in (None, "", [])]
+    parts = [f"{k}:{_fmt(v)}" for k, v in rec["fields"].items() if v not in (None, "", [])]
     return "; ".join(str(p) for p in parts)
 
 
@@ -232,9 +250,10 @@ def write_excel(cfg: dict, records: list[dict], out_dir: Path) -> Path:
             values = []
             for col in cols:
                 v = rec["fields"].get(col)
-                if isinstance(v, list):
-                    v = "；".join(str(x) for x in v)
-                values.append("" if v is None else v)
+                if v is None:
+                    values.append("")
+                else:
+                    values.append(_fmt(v))
             sheet.append([rec["file"], *values, round(rec["confidence"], 2), rec["notes"]])
         for row in sheet.iter_rows(min_row=2):
             for cell in row:

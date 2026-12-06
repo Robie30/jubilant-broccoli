@@ -144,6 +144,7 @@ def analyze(path: Path) -> dict:
             "confidence": 0.2,
             "notes": "OCR 未识别到任何文字，可能是纯图像（需 VLM 处理）",
             "_lines": 0,
+            "_text": "",
         }
 
     lines = [str(item[1]).strip() for item in result if str(item[1]).strip()]
@@ -165,4 +166,5 @@ def analyze(path: Path) -> dict:
     if rtype == "工程现场照片":
         notes += "；该类需视觉模型才能准确判断"
 
-    return {"type": rtype, "fields": fields, "confidence": confidence, "notes": notes, "_lines": len(lines)}
+    return {"type": rtype, "fields": fields, "confidence": confidence, "notes": notes,
+            "_lines": len(lines), "_text": "\n".join(lines)}
